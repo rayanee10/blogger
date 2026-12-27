@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home</title>
+    <script>
+        if (!localStorage.getItem('token')) {
+            window.location.replace('login.html')
+        }
+    </script>
+    <style>
+        #avatar {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            object-fit: cover;
+            background: #ddd;
+            display: block;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1 id="welcome">loading...</h1>
+
+    <img id="avatar" alt="avatar">
+    <input type="file" id="file" accept="image/*">
+    <button id="save">change picture</button>
+    <p id="message"></p>
+
+    <button id="logout">logout</button>
+
+    <script>
+        const API = 'http://localhost:3000/api/profile'
+
+        const welcome = document.getElementById('welcome')
+        const avatar = document.getElementById('avatar')
+        const file = document.getElementById('file')
+        const save = document.getElementById('save')
+        const message = document.getElementById('message')
+        const logout = document.getElementById('logout')
+
+        function goToLogin() {
+            localStorage.removeItem('token')
+            window.location.replace('login.html')
+        }
+
+        async function loadProfile() {
+            const token = localStorage.getItem('token')
+            try {
+                const response = await fetch(API, {
+                    headers: { Authorization: `Bearer ${token}` },
+                })
+                if (response.status === 401) return goToLogin()
+
+                const data = await response.json()
+                welcome.textContent = `Welcome ${data.email}`
+                if (data.avatar) avatar.src = data.avatar
+            } catch (err) {
+                welcome.textContent = 'could not reach the server'
+            }
+        }
+
+        // معاينة فورية قبل الرفع
+        file.addEventListener('change', () => {
+            if (file.files[0]) avatar.src = URL.createObjectURL(file.files[0])
+        })
+
+        async function uploadAvatar() {
+            if (!file.files[0]) {
+                message.textContent = 'choose a picture first'
+                return
+            }
+
+            const token = localStorage.getItem('token')
+            const formData = new FormData()
+            formData.append('avatar', file.files[0])   // الاسم يطابق upload.single('avatar')
+
+            save.disabled = true
+            message.textContent = 'uploading...'
+
+            try {
+                const response = await fetch(API, {
+                    method: 'PUT',
+                    headers: { Authorization: `Bearer ${token}` },   // بدون Content-Type
+                    body: formData,
+                })
+                if (response.status === 401) return goToLogin()
+
+                const data = await response.json()
+                if (!response.ok) throw new Error(data.message)
+
+                avatar.src = data.avatar
+                file.value = ''
+                message.textContent = 'picture changed'
+            } catch (err) {
+                message.textContent = 'failed: ' + err.message
+            } finally {
+                save.disabled = false
+            }
+        }
+
+        save.addEventListener('click', uploadAvatar)
+        logout.addEventListener('click', goToLogin)
+        loadProfile()
+    </script>
+</body>
+</html>
